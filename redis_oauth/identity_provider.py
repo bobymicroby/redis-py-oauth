@@ -46,7 +46,7 @@ class OAuthIdentityProvider(IdentityProviderInterface):
         scopes: Sequence[str] | None = None,
         token_parameters: Mapping[str, str] | None = None,
         client_authentication: str = CLIENT_SECRET_POST,
-        timeout: float | None = None,
+        http_timeout: float | None = None,
     ):
         """
         Initialize a new OAuthIdentityProvider.
@@ -64,8 +64,8 @@ class OAuthIdentityProvider(IdentityProviderInterface):
             client_authentication: ``client_secret_post`` sends the client secret in
                 the request body; ``client_secret_basic`` sends it in the
                 ``Authorization`` header.
-            timeout: Timeout in seconds for each request to the server. ``None``
-                disables the timeout.
+            http_timeout: Timeout in seconds for each HTTPS request to the
+                server. ``None`` disables the timeout.
         """
         if not is_secure_transport(issuer):
             raise ValueError(f'The issuer must be an "https" URL, got "{issuer}"')
@@ -80,7 +80,7 @@ class OAuthIdentityProvider(IdentityProviderInterface):
         self._scopes = list(scopes or ())
         self._token_parameters = dict(token_parameters or {})
         self._client_authentication = client_authentication
-        self._timeout = timeout
+        self._http_timeout = http_timeout
         # Discovered on the first token request. A failed discovery is not cached, so
         # the next request tries again.
         self._token_endpoint: str | None = None
@@ -124,7 +124,7 @@ class OAuthIdentityProvider(IdentityProviderInterface):
             self._client_secret,
             token_endpoint_auth_method=self._client_authentication,
             scope=self._scopes,
-            default_timeout=self._timeout,
+            default_timeout=self._http_timeout,
         )
         session.register_compliance_hook(
             "access_token_response", _raise_when_unavailable

@@ -26,10 +26,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    # TODO before publishing: raise this to the first redis-py release that ships
-    # redis.auth.token_credential_provider. Releases up to 8.2.1 do not have it;
-    # until then, install redis-py from its repository.
-    "redis>=8.2.0",
+    # The first redis-py release that has redis.auth.token_credential_provider
+    "redis>=8.3.0b1",
     "Authlib>=1.9.0,<2",
     # Authlib sends its requests with `requests` but does not install it
     "requests>=2.31.0,<3",

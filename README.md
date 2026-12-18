@@ -17,7 +17,7 @@ using any OAuth 2.0 authorization server.
 ## Requirements
 
 - Python `>= 3.11`
-- A redis-py version that includes `redis.auth.token_credential_provider`
+- redis-py `>= 8.3.0b1`
 - A Redis server configured to accept access tokens from your authorization
   server
 - A client (application) registered with the authorization server that is
@@ -96,8 +96,8 @@ credential_provider = create_from_client_credentials(
     # How the client secret is sent: in the request body (the default) or in the
     # Authorization header.
     client_authentication=CLIENT_SECRET_BASIC,
-    # Timeout in seconds for each request to the server.
-    timeout=5,
+    # Timeout in seconds for each HTTPS request to the server.
+    http_timeout=5,
 )
 ```
 
@@ -106,7 +106,7 @@ credential_provider = create_from_client_credentials(
 | `scopes` | none | The server issues a suitable access token only when specific scopes are requested |
 | `token_parameters` | none | The server requires an additional parameter, such as `audience` or `resource` |
 | `client_authentication` | `client_secret_post` | The server accepts the client secret only in the `Authorization` header |
-| `timeout` | 10 | The server needs longer to respond, or you want requests to fail sooner |
+| `http_timeout` | 10 | The server needs longer to respond, or you want requests to fail sooner |
 
 With `client_secret_basic`, the client ID and the client secret are sent as they
 are, without URL-encoding. If your server expects them to be URL-encoded and
@@ -181,6 +181,7 @@ credential_provider = create_from_client_credentials(
     token_manager_config=TokenManagerConfig(
         expiration_refresh_ratio=0.8,
         lower_refresh_bound_millis=0,
+        # Required by redis-py, but not used
         token_request_execution_timeout_in_ms=100,
         retry_policy=RetryPolicy(max_attempts=5, delay_in_ms=500),
     ),
@@ -190,6 +191,17 @@ credential_provider = create_from_client_credentials(
 A token's lifetime is taken from `expires_in` in the server's response. A
 response without `expires_in` is rejected, because renewal could not be
 scheduled.
+
+## Timeouts
+
+`http_timeout` is the timeout in seconds for each HTTPS request to the
+authorization server. The default is 10, and `None` disables it.
+
+A token request is one HTTPS request. The first one is preceded by a request
+for the discovery document, so the first attempt can take up to twice
+`http_timeout`. When the server is unavailable, the attempt is repeated
+according to the retry policy, so with the defaults a token request can take up
+to four attempts, plus one second between them.
 
 ## Error handling
 
@@ -222,10 +234,19 @@ except OAuthError as e:
 If the first token request fails, the error is raised by the command that opens
 the connection.
 
-If a renewal fails, the error does not reach your code: redis-py raises it
-inside the renewal timer, where it is only logged. Existing connections keep
-their current token, and a new token is requested the next time a connection is
-opened after that token has expired.
+If a renewal fails, redis-py logs a warning and tries again: first after about
+one second, then after longer waits of up to 30 seconds, until a renewal
+succeeds. This applies to final errors too. Existing connections keep their
+current token in the meantime.
+
+Each failed renewal is also passed to the callback registered on the credential
+provider:
+
+```python
+credential_provider.on_error(lambda error: print("Token renewal failed:", error))
+```
+
+With the asyncio client, the callback must be a coroutine function.
 
 ## Limitations
 

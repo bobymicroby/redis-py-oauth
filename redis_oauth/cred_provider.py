@@ -12,17 +12,30 @@ from redis_oauth.identity_provider import CLIENT_SECRET_POST, OAuthIdentityProvi
 
 DEFAULT_EXPIRATION_REFRESH_RATIO = 0.7
 DEFAULT_LOWER_REFRESH_BOUND_MILLIS = 0
-DEFAULT_TOKEN_REQUEST_EXECUTION_TIMEOUT_IN_MS = 100
 DEFAULT_MAX_ATTEMPTS = 3
 DEFAULT_DELAY_IN_MS = 1000
-DEFAULT_REQUEST_TIMEOUT_IN_SEC = 10
+DEFAULT_HTTP_TIMEOUT_IN_SEC = 10
 
-DEFAULT_TOKEN_MANAGER_CONFIG = TokenManagerConfig(
-    DEFAULT_EXPIRATION_REFRESH_RATIO,
-    DEFAULT_LOWER_REFRESH_BOUND_MILLIS,
-    DEFAULT_TOKEN_REQUEST_EXECUTION_TIMEOUT_IN_MS,
-    RetryPolicy(DEFAULT_MAX_ATTEMPTS, DEFAULT_DELAY_IN_MS),
-)
+# redis-py requires this argument but never reads it
+_UNUSED_TOKEN_REQUEST_EXECUTION_TIMEOUT_IN_MS = 100
+
+
+def _default_token_manager_config() -> TokenManagerConfig:
+    """
+    Create the default token manager config. Every provider gets its own, so a
+    change to one provider's config does not reach another provider.
+    """
+    return TokenManagerConfig(
+        expiration_refresh_ratio=DEFAULT_EXPIRATION_REFRESH_RATIO,
+        lower_refresh_bound_millis=DEFAULT_LOWER_REFRESH_BOUND_MILLIS,
+        token_request_execution_timeout_in_ms=(
+            _UNUSED_TOKEN_REQUEST_EXECUTION_TIMEOUT_IN_MS
+        ),
+        retry_policy=RetryPolicy(
+            max_attempts=DEFAULT_MAX_ATTEMPTS, delay_in_ms=DEFAULT_DELAY_IN_MS
+        ),
+    )
+
 
 # The username is the access token's `sub` claim and the password is the access
 # token. Redis identifies the caller by `sub` unless the server is configured
@@ -42,7 +55,7 @@ class OAuthCredentialsProvider(TokenCredentialProvider):
     def __init__(
         self,
         identity_provider: IdentityProviderInterface,
-        token_manager_config: TokenManagerConfig = DEFAULT_TOKEN_MANAGER_CONFIG,
+        token_manager_config: TokenManagerConfig | None = None,
         credentials_mapper: CredentialsMapper = SUB_CREDENTIALS_MAPPER,
     ):
         """
@@ -51,11 +64,14 @@ class OAuthCredentialsProvider(TokenCredentialProvider):
         Args:
             identity_provider: The identity provider to request tokens from.
             token_manager_config: Controls when tokens are renewed and how failed
-                requests are retried.
+                requests are retried. Defaults to renewing after 70% of the
+                token's lifetime and retrying up to 3 times, one second apart.
             credentials_mapper: Maps a token to the credentials used to
                 authenticate with Redis. By default, the access token's ``sub``
                 claim is the username and the access token is the password.
         """
+        if token_manager_config is None:
+            token_manager_config = _default_token_manager_config()
         super().__init__(identity_provider, token_manager_config, credentials_mapper)
 
 
@@ -66,8 +82,8 @@ def create_from_client_credentials(
     scopes: Sequence[str] | None = None,
     token_parameters: Mapping[str, str] | None = None,
     client_authentication: str = CLIENT_SECRET_POST,
-    timeout: float | None = DEFAULT_REQUEST_TIMEOUT_IN_SEC,
-    token_manager_config: TokenManagerConfig = DEFAULT_TOKEN_MANAGER_CONFIG,
+    http_timeout: float | None = DEFAULT_HTTP_TIMEOUT_IN_SEC,
+    token_manager_config: TokenManagerConfig | None = None,
     credentials_mapper: CredentialsMapper = SUB_CREDENTIALS_MAPPER,
 ) -> OAuthCredentialsProvider:
     """
@@ -92,8 +108,8 @@ def create_from_client_credentials(
         client_authentication: How the client secret is sent to the token endpoint:
             ``client_secret_post`` in the request body, or ``client_secret_basic``
             in the ``Authorization`` header.
-        timeout: Timeout in seconds for each request to the server. ``None``
-            disables the timeout.
+        http_timeout: Timeout in seconds for each HTTPS request to the server.
+            ``None`` disables the timeout.
         token_manager_config: Controls when tokens are renewed and how failed
             requests are retried.
         credentials_mapper: Maps a token to the credentials used to authenticate
@@ -109,6 +125,6 @@ def create_from_client_credentials(
         scopes=scopes,
         token_parameters=token_parameters,
         client_authentication=client_authentication,
-        timeout=timeout,
+        http_timeout=http_timeout,
     )
     return OAuthCredentialsProvider(idp, token_manager_config, credentials_mapper)

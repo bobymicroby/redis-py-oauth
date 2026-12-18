@@ -8,6 +8,7 @@ from redis.auth.err import InvalidTokenSchemaErr, RequestTokenErr
 
 from redis_oauth import (
     CLIENT_SECRET_BASIC,
+    DEFAULT_MAX_ATTEMPTS,
     OAuthIdentityProvider,
     create_from_client_credentials,
 )
@@ -193,11 +194,22 @@ class TestClientCredentials:
         assert set(server.timeouts) == {10}
 
     def test_requests_wait_for_the_given_time(self, server, managed):
-        provider = managed(from_client_credentials(timeout=3))
+        provider = managed(from_client_credentials(http_timeout=3))
 
         provider.get_credentials()
 
         assert set(server.timeouts) == {3}
+
+
+class TestDefaultTokenManagerConfig:
+    def test_every_provider_has_its_own_config(self, managed):
+        first = managed(create_from_client_credentials(ISSUER, CLIENT_ID, "secret"))
+        second = managed(create_from_client_credentials(ISSUER, CLIENT_ID, "secret"))
+
+        first._token_mgr._config.get_retry_policy().max_attempts = 7
+
+        retry_policy = second._token_mgr._config.get_retry_policy()
+        assert retry_policy.get_max_attempts() == DEFAULT_MAX_ATTEMPTS
 
 
 class TestRefusedRequests:

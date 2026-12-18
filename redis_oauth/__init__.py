@@ -1,5 +1,9 @@
 from redis_oauth.cred_provider import (
-    DEFAULT_TOKEN_MANAGER_CONFIG,
+    DEFAULT_DELAY_IN_MS,
+    DEFAULT_EXPIRATION_REFRESH_RATIO,
+    DEFAULT_HTTP_TIMEOUT_IN_SEC,
+    DEFAULT_LOWER_REFRESH_BOUND_MILLIS,
+    DEFAULT_MAX_ATTEMPTS,
     SUB_CREDENTIALS_MAPPER,
     OAuthCredentialsProvider,
     create_from_client_credentials,
@@ -13,7 +17,11 @@ from redis_oauth.identity_provider import (
 __all__ = [
     "CLIENT_SECRET_BASIC",
     "CLIENT_SECRET_POST",
-    "DEFAULT_TOKEN_MANAGER_CONFIG",
+    "DEFAULT_DELAY_IN_MS",
+    "DEFAULT_EXPIRATION_REFRESH_RATIO",
+    "DEFAULT_HTTP_TIMEOUT_IN_SEC",
+    "DEFAULT_LOWER_REFRESH_BOUND_MILLIS",
+    "DEFAULT_MAX_ATTEMPTS",
     "SUB_CREDENTIALS_MAPPER",
     "OAuthCredentialsProvider",
     "OAuthIdentityProvider",
